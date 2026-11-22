@@ -1,0 +1,174 @@
+#!/bin/bash
+set -euo pipefail
+
+# ========================================
+# ディレクトリ設定
+# ========================================
+DOCKER_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+PROJECTS_DIR="$DOCKER_DIR/../projects"
+ENV_FILE="$DOCKER_DIR/.env"
+ACTIVE_FILE="$DOCKER_DIR/.active"
+
+if [[ ! -d "$PROJECTS_DIR" ]]; then
+  echo "Error: projectsディレクトリがありません" >&2
+  exit 1
+fi
+
+PROJECTS_DIR="$(cd "$PROJECTS_DIR" && pwd -P)"
+
+# Compose設定読み込み用の初期値
+export PROJECT_PATH="$PROJECTS_DIR"
+export DOCUMENT_ROOT="/var/www/project"
+
+# ========================================
+# 共通関数
+# ========================================
+compose() {
+  docker compose \
+    -f "$DOCKER_DIR/compose.yaml" \
+    --env-file "$ENV_FILE" \
+    "$@"
+}
+
+# PHPサービスを両方とも対象にする
+compose_all() {
+  compose --profile php85 --profile php83 "$@"
+}
+
+usage() {
+  cat <<'EOF'
+Usage:
+  dev start <project> <8.3|8.5>
+  dev stop
+  dev status
+  dev list
+
+Examples:
+  dev start project-a 8.5
+  dev start project-b 8.3
+  dev stop
+EOF
+}
+
+# 必須ファイルの確認
+if [[ ! -f "$ENV_FILE" ]]; then
+  echo "Error: .envがありません" >&2
+  exit 1
+fi
+
+# ========================================
+# コマンド処理
+# ========================================
+case "${1:-}" in
+
+  start)
+    PROJECT="${2:-}"
+    VERSION="${3:-}"
+
+    # プロジェクト名の検証
+    if [[ -z "$PROJECT" ||
+          ! "$PROJECT" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ||
+          "$PROJECT" == ".." ]]; then
+      echo "Error: 不正なプロジェクト名です" >&2
+      exit 1
+    fi
+
+    # PHPバージョンの検証
+    case "$VERSION" in
+      8.5) SERVICE="php85" ;;
+      8.3) SERVICE="php83" ;;
+      *)
+        echo "Error: PHP 8.3 または 8.5 を指定してください" >&2
+        exit 1
+        ;;
+    esac
+
+    # プロジェクトの存在確認
+    TARGET="$PROJECTS_DIR/$PROJECT"
+
+    if [[ ! -d "$TARGET" ]]; then
+      echo "Error: プロジェクトがありません: $PROJECT" >&2
+      exit 1
+    fi
+
+    TARGET="$(cd "$TARGET" && pwd -P)"
+
+    # projectsディレクトリ外への参照を拒否
+    case "$TARGET" in
+      "$PROJECTS_DIR"/*) ;;
+      *)
+        echo "Error: プロジェクトのパスが不正です" >&2
+        exit 1
+        ;;
+    esac
+
+    # プロジェクト全体をマウント
+    export PROJECT_PATH="$TARGET"
+
+    # DocumentRootを自動判定
+    if [[ -d "$TARGET/public" ]]; then
+      export DOCUMENT_ROOT="/var/www/project/public"
+    else
+      export DOCUMENT_ROOT="/var/www/project"
+    fi
+
+    echo "Starting: $PROJECT (PHP $VERSION)"
+
+    # PHPコンテナのみ停止（削除しない）
+    compose_all stop php85 php83
+
+    # 選択したPHP環境を起動
+    # MariaDB・phpMyAdminは既存コンテナを再利用
+    # 設定変更時のみ必要なコンテナを再作成
+    if compose up -d "$SERVICE" phpmyadmin; then
+
+      # 稼働情報を保存
+      printf '%s\t%s\n' \
+        "$PROJECT" "$VERSION" > "$ACTIVE_FILE"
+
+      echo ""
+      echo "Project:      $PROJECT"
+      echo "PHP:          $VERSION"
+      echo "DocumentRoot: $DOCUMENT_ROOT"
+      echo "URL:          http://localhost:8080/"
+      echo "phpMyAdmin:   http://localhost:8081/"
+
+    else
+      rm -f "$ACTIVE_FILE"
+      echo "Error: 起動に失敗しました" >&2
+      exit 1
+    fi
+    ;;
+
+  stop)
+    # コンテナを削除せず停止
+    compose_all stop php85 php83 phpmyadmin mariadb
+
+    rm -f "$ACTIVE_FILE"
+    echo "開発環境を停止しました"
+    ;;
+
+  status)
+    if [[ -f "$ACTIVE_FILE" ]]; then
+      IFS=$'\t' read -r PROJECT VERSION < "$ACTIVE_FILE"
+      echo "Last started: $PROJECT (PHP $VERSION)"
+      echo ""
+    fi
+
+    # 停止中も含めて表示
+    compose_all ps -a
+    ;;
+
+  list)
+    echo "Projects:"
+    for DIR in "$PROJECTS_DIR"/*; do
+      [[ -d "$DIR" ]] || continue
+      echo "  $(basename "$DIR")"
+    done
+    ;;
+
+  *)
+    usage
+    exit 1
+    ;;
+esac

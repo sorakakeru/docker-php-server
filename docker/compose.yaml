@@ -1,0 +1,59 @@
+name: php-development
+
+services:
+  php85:
+    build:
+      context: ./php
+      args:
+        PHP_VERSION: "8.5"
+    profiles:
+      - php85
+    ports:
+      - "127.0.0.1:8080:80"
+    environment:
+      APACHE_DOCUMENT_ROOT: ${DOCUMENT_ROOT:?Required}
+    volumes:
+      - type: bind
+        source: ${PROJECT_PATH:?Required}
+        target: /var/www/project
+    depends_on:
+      - mariadb
+
+  php83:
+    build:
+      context: ./php
+      args:
+        PHP_VERSION: "8.3"
+    profiles:
+      - php83
+    ports:
+      - "127.0.0.1:8080:80"
+    environment:
+      APACHE_DOCUMENT_ROOT: ${DOCUMENT_ROOT:?Required}
+    volumes:
+      - type: bind
+        source: ${PROJECT_PATH:?Required}
+        target: /var/www/project
+    depends_on:
+      - mariadb
+
+  mariadb:
+    image: mariadb:11.8
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?Required}
+    volumes:
+      - mariadb_data:/var/lib/mysql
+
+  phpmyadmin:
+    image: phpmyadmin:latest
+    ports:
+      - "127.0.0.1:8081:80"
+    environment:
+      PMA_HOST: mariadb
+      PMA_PORT: 3306
+    depends_on:
+      - mariadb
+
+
+volumes:
+  mariadb_data:
