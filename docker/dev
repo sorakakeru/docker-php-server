@@ -172,11 +172,6 @@ case "${1:-}" in
     done
     ;;
 
-  *)
-    usage
-    exit 1
-    ;;
-
   update)
     case "${2:-all}" in
       8.5)
@@ -206,5 +201,10 @@ case "${1:-}" in
     esac
 
     echo "Dockerイメージの更新が完了しました"
+    ;;
+
+  *)
+    usage
+    exit 1
     ;;
 esac
