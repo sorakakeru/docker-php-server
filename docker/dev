@@ -42,6 +42,7 @@ Usage:
   dev stop
   dev status
   dev list
+  dev update [8.3|8.5|php|mariadb|phpmyadmin|all]
 
 Examples:
   dev start project-a 8.5
@@ -174,5 +175,36 @@ case "${1:-}" in
   *)
     usage
     exit 1
+    ;;
+
+  update)
+    case "${2:-all}" in
+      8.5)
+        compose build --pull php85
+        ;;
+      8.3)
+        compose build --pull php83
+        ;;
+      php)
+        compose_all build --pull php83 php85
+        ;;
+      mariadb)
+        compose pull mariadb
+        ;;
+      phpmyadmin)
+        compose pull phpmyadmin
+        ;;
+      all)
+        compose_all build --pull php83 php85
+        compose pull mariadb phpmyadmin
+        ;;
+      *)
+        echo "Error: 不正な更新対象です" >&2
+        usage
+        exit 1
+        ;;
+    esac
+
+    echo "Dockerイメージの更新が完了しました"
     ;;
 esac
