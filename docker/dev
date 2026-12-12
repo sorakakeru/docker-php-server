@@ -106,7 +106,11 @@ case "${1:-}" in
     export PROJECT_PATH="$TARGET"
 
     # DocumentRootを自動判定
-    if [[ -d "$TARGET/public" ]]; then
+    if [[ -d "$TARGET/public_html" ]]; then
+      export DOCUMENT_ROOT="/var/www/project/public_html"
+    elif [[ -d "$TARGET/src" ]]; then
+      export DOCUMENT_ROOT="/var/www/project/src"
+    elif [[ -d "$TARGET/public" ]]; then
       export DOCUMENT_ROOT="/var/www/project/public"
     else
       export DOCUMENT_ROOT="/var/www/project"
