@@ -5,7 +5,10 @@ DOCUMENT_ROOT="${APACHE_DOCUMENT_ROOT:-/var/www/project}"
 
 # 想定外のパスを拒否
 case "$DOCUMENT_ROOT" in
-  /var/www/project|/var/www/project/public)
+  /var/www/project|\
+  /var/www/project/public_html|\
+  /var/www/project/public|\
+  /var/www/project/src)
     ;;
   *)
     echo "Invalid DocumentRoot: $DOCUMENT_ROOT" >&2
